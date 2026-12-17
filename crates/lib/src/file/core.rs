@@ -129,11 +129,41 @@ impl<H: Hasher, F: FileFormat> RopsFile<DecryptedFile<H>, F> {
 
 impl<C: Cipher, F: FileFormat, H: Hasher> RopsFile<EncryptedFile<C, H>, F> {
     pub fn decrypt<Fo: FileFormat>(self) -> Result<RopsFile<DecryptedFile<H>, Fo>, RopsFileDecryptError> {
-        let (decrypted_metadata, data_key) = self.metadata.decrypt()?;
-        let decrypted_map = self
-            .map
-            .to_internal(decrypted_metadata.partial_encryption.as_ref())?
-            .decrypt(&data_key)?;
+        let (metadata, data_key) = self.metadata.decrypt()?;
+        Self::decrypt_map_and_finalize(self.map, metadata, &data_key)
+    }
+
+    /// Decrypts and verifies the file with the supplied Age identity without looking up local keys.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no matching recipient, the data key or file cannot be
+    /// decrypted, or the file fails MAC verification.
+    #[cfg(feature = "age")]
+    pub fn decrypt_with_age_identity<Fo: FileFormat>(
+        self,
+        identity: &::age::x25519::Identity,
+    ) -> Result<RopsFile<DecryptedFile<H>, Fo>, RopsFileDecryptError> {
+        let entry = self
+            .metadata
+            .intregation
+            .age
+            .get(&identity.to_public())
+            .ok_or(RopsFileMetadataDataKeyRetrievalError::MissingDataKey)
+            .map_err(RopsFileMetadataDecryptError::from)?;
+        let data_key = AgeIntegration::unwrap_data_key(&entry.encrypted_data_key, identity)
+            .map_err(RopsFileMetadataDataKeyRetrievalError::from)
+            .map_err(RopsFileMetadataDecryptError::from)?;
+        let metadata = self.metadata.decrypt_with_key(&data_key)?;
+        Self::decrypt_map_and_finalize(self.map, metadata, &data_key)
+    }
+
+    fn decrypt_map_and_finalize<Fo: FileFormat>(
+        map: RopsFileFormatMap<EncryptedMap<C>, F>,
+        decrypted_metadata: RopsFileMetadata<DecryptedMetadata<H>>,
+        data_key: &DataKey,
+    ) -> Result<RopsFile<DecryptedFile<H>, Fo>, RopsFileDecryptError> {
+        let decrypted_map = map.to_internal(decrypted_metadata.partial_encryption.as_ref())?.decrypt(data_key)?;
         Self::validate_mac(&decrypted_map, &decrypted_metadata)?;
         Ok(RopsFile::new(decrypted_map, decrypted_metadata))
     }

@@ -12,6 +12,20 @@ pub struct AgeIntegration;
 
 impl AgeIntegration {
     const APPROX_MAX_ARMORED_DATA_KEY_LENGTH: usize = 400;
+
+    pub(crate) fn unwrap_data_key(encrypted_data_key: &str, identity: &age::x25519::Identity) -> IntegrationResult<DataKey> {
+        let mut unarmored_encrypted_buffer = Vec::with_capacity(Self::APPROX_MAX_ARMORED_DATA_KEY_LENGTH);
+
+        ArmoredReader::new(encrypted_data_key.as_bytes()).read_to_end(&mut unarmored_encrypted_buffer)?;
+
+        let decryptor = Decryptor::new(unarmored_encrypted_buffer.as_slice())?;
+
+        let mut decrypted_data_key_buffer = DataKey::empty();
+        let mut reader = decryptor.decrypt(std::iter::once(identity as &dyn age::Identity))?;
+        reader.read_exact(decrypted_data_key_buffer.as_mut())?;
+
+        Ok(decrypted_data_key_buffer)
+    }
 }
 
 impl Integration for AgeIntegration {
@@ -61,17 +75,7 @@ impl Integration for AgeIntegration {
             return Ok(None);
         };
 
-        let mut unarmored_encrypted_buffer = Vec::with_capacity(Self::APPROX_MAX_ARMORED_DATA_KEY_LENGTH);
-
-        ArmoredReader::new(encrypted_data_key.as_bytes()).read_to_end(&mut unarmored_encrypted_buffer)?;
-
-        let decryptor = Decryptor::new(unarmored_encrypted_buffer.as_slice())?;
-
-        let mut decrypted_data_key_buffer = DataKey::empty();
-        let mut reader = decryptor.decrypt(std::iter::once(&matched_private_key as &dyn age::Identity))?;
-        reader.read_exact(decrypted_data_key_buffer.as_mut())?;
-
-        Ok(Some(decrypted_data_key_buffer))
+        Self::unwrap_data_key(encrypted_data_key, &matched_private_key).map(Some)
     }
 
     fn select_metadata_units(integration_metadata: &mut IntegrationMetadata) -> &mut IntegrationMetadataUnits<Self> {

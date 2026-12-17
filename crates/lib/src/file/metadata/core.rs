@@ -55,23 +55,25 @@ where
 impl<C: Cipher, H: Hasher> RopsFileMetadata<EncryptedMetadata<C, H>> {
     pub fn decrypt(self) -> Result<(RopsFileMetadata<DecryptedMetadata<H>>, DataKey), RopsFileMetadataDecryptError> {
         let data_key = self.retrieve_data_key()?;
+        let metadata = self.decrypt_with_key(&data_key)?;
+        Ok((metadata, data_key))
+    }
 
-        #[rustfmt::skip]
-        let RopsFileMetadata { intregation, last_modified, mac, partial_encryption, mac_only_encrypted } = self;
-
-        let decrypted_map = mac
-            .decrypt(&data_key, &last_modified)
+    pub(crate) fn decrypt_with_key(
+        self,
+        data_key: &DataKey,
+    ) -> Result<RopsFileMetadata<DecryptedMetadata<H>>, RopsFileMetadataDecryptError> {
+        let mac = self
+            .mac
+            .decrypt(data_key, &self.last_modified)
             .map_err(|error| RopsFileMetadataDecryptError::Mac(error.into()))?;
-
-        let decrypted_metadata = RopsFileMetadata {
-            intregation,
-            last_modified,
-            mac: decrypted_map,
-            partial_encryption,
-            mac_only_encrypted,
-        };
-
-        Ok((decrypted_metadata, data_key))
+        Ok(RopsFileMetadata {
+            intregation: self.intregation,
+            last_modified: self.last_modified,
+            mac,
+            partial_encryption: self.partial_encryption,
+            mac_only_encrypted: self.mac_only_encrypted,
+        })
     }
 
     #[allow(clippy::type_complexity)]
