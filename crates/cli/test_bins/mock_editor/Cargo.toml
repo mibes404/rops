@@ -6,3 +6,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+
+# test-binary 3 expects numeric debuginfo in Cargo's JSON output.
+[profile.dev]
+debug = 2
