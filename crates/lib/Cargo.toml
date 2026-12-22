@@ -26,8 +26,6 @@ aes-gcm = ["dep:aes-gcm"]
 sha2 = ["dep:sha2"]
 # Test utils
 test-utils = ["dep:pretty_assertions", "dep:indoc", "dep:textwrap"]
-# Features that are supported in WASM builds
-wasm = ["age", "yaml", "json", "toml", "aes-gcm", "sha2"]
 
 [dependencies]
 anyhow.workspace = true
@@ -76,8 +74,8 @@ pretty_assertions = { workspace = true, optional = true }
 textwrap = { workspace = true, optional = true }
 indoc = { workspace = true, optional = true }
 
-# To allow WASM builds to work
-[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Age and its crypto dependencies use getrandom 0.2; rand 0.9 uses 0.3.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom = { version = "0.2", default-features = false, features = ["js"] }
 getrandom_03 = { package = "getrandom", version = "0.3", default-features = false, features = ["wasm_js"] }
 
